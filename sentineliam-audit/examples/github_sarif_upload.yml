@@ -1,0 +1,33 @@
+name: SentinelIAM AWS Security Posture Scan
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+jobs:
+  sarif-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Trigger SentinelIAM audit and export SARIF 2.1.0
+        env:
+          SENTINELIAM_URL: ${{ secrets.SENTINELIAM_URL }}
+          SENTINELIAM_ADMIN_KEY: ${{ secrets.SENTINELIAM_ADMIN_KEY }}
+        run: |
+          curl -fsSL -X POST \
+            -H "X-Admin-Key: ${SENTINELIAM_ADMIN_KEY}" \
+            "${SENTINELIAM_URL}/api/audits/run" > /dev/null
+
+          curl -fsSL \
+            -H "X-Admin-Key: ${SENTINELIAM_ADMIN_KEY}" \
+            "${SENTINELIAM_URL}/api/export/sarif" \
+            -o sentineliam.sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sentineliam.sarif
+          category: sentineliam-aws-posture

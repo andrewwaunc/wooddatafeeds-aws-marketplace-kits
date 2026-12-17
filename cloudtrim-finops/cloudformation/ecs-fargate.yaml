@@ -1,0 +1,227 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: CloudTrim FinOps - VPC-Local AWS Idle Resource & Cost Optimizer (ECS Fargate + ALB, Read-Only IAM)
+
+Parameters:
+  ContainerImage:
+    Type: String
+    Default: "709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/cloudtrim-finops:1.0.0"
+    Description: ECR URI for the CloudTrim FinOps container image (from AWS Marketplace ECR)
+  MarketplaceProductCode:
+    Type: String
+    Default: "dqvzg4crnxxcwguffdm0qu29z"
+    Description: AWS Marketplace Product Code for Container Metering
+  MarketplaceMode:
+    Type: String
+    Default: enabled
+    AllowedValues: [enabled, dry_run, disabled]
+  ScanMode:
+    Type: String
+    Default: aws
+    AllowedValues: [aws, demo]
+  AwsRegions:
+    Type: String
+    Default: us-east-1
+    Description: Comma-separated AWS regions to scan
+  ScanIntervalMinutes:
+    Type: Number
+    Default: 360
+    Description: Background scan interval in minutes (0 disables scheduled scans)
+  AdminApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Secret X-Admin-Key for /api/* and /dashboard endpoints
+  SlackWebhookUrl:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Optional Slack incoming webhook URL for savings alerts
+  SnsTopicArn:
+    Type: String
+    Default: ""
+    Description: Optional Amazon SNS Topic ARN for savings alerts
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Target VPC ID where CloudTrim FinOps will run
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets for the Application Load Balancer and ECS tasks
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${AWS::StackName}-cloudtrim"
+      RetentionInDays: 30
+
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CloudTrimReadOnlyFinOpsAndMarketplace
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeSnapshots
+                  - ec2:DescribeInstances
+                  - rds:DescribeDBInstances
+                  - cloudwatch:GetMetricStatistics
+                  - s3:ListAllMyBuckets
+                  - s3:GetLifecycleConfiguration
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - aws-marketplace:RegisterUsage
+                  - aws-marketplace:MeterUsage
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: "*"
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP inbound to CloudTrim FinOps ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow traffic from ALB to CloudTrim FinOps ECS tasks
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: !Ref SubnetIds
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Port: 8080
+      Protocol: HTTP
+      TargetType: ip
+      VpcId: !Ref VpcId
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+      HealthyThresholdCount: 2
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "${AWS::StackName}-cluster"
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-task"
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !Ref TaskExecutionRole
+      TaskRoleArn: !Ref TaskRole
+      ContainerDefinitions:
+        - Name: cloudtrim
+          Image: !Ref ContainerImage
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8080
+          Environment:
+            - Name: CLOUDTRIM_SCAN_MODE
+              Value: !Ref ScanMode
+            - Name: CLOUDTRIM_AWS_REGIONS
+              Value: !Ref AwsRegions
+            - Name: CLOUDTRIM_SCAN_INTERVAL_MINUTES
+              Value: !Ref ScanIntervalMinutes
+            - Name: CLOUDTRIM_ADMIN_API_KEY
+              Value: !Ref AdminApiKey
+            - Name: CLOUDTRIM_SLACK_WEBHOOK_URL
+              Value: !Ref SlackWebhookUrl
+            - Name: CLOUDTRIM_SNS_TOPIC_ARN
+              Value: !Ref SnsTopicArn
+            - Name: CLOUDTRIM_MARKETPLACE_MODE
+              Value: !Ref MarketplaceMode
+            - Name: CLOUDTRIM_MARKETPLACE_PRODUCT_CODE
+              Value: !Ref MarketplaceProductCode
+            - Name: CLOUDTRIM_MARKETPLACE_REGION
+              Value: !Ref AWS::Region
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: cloudtrim
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: Listener
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref TaskSecurityGroup
+      LoadBalancers:
+        - ContainerName: cloudtrim
+          ContainerPort: 8080
+          TargetGroupArn: !Ref TargetGroup
+
+Outputs:
+  DashboardUrl:
+    Description: CloudTrim FinOps Web Dashboard URL
+    Value: !Sub "http://${LoadBalancer.DNSName}/dashboard"

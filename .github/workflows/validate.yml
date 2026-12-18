@@ -19,6 +19,8 @@ jobs:
         run: |
           python3 -m py_compile aegis-llm-guard/examples/openai_sdk_example.py
           python3 -m py_compile cloudtrim-finops/examples/export_findings.py
+          python3 -m py_compile ragprep/examples/rag_ingest_example.py
+          python3 -m py_compile auditsnap/examples/collect_and_verify_bundle.py
       - name: Parse-check YAML and CloudFormation templates
         run: |
           python3 - <<'EOF'
@@ -56,7 +58,7 @@ jobs:
         run: terraform fmt -check -recursive
       - name: Validate Terraform configurations
         run: |
-          for dir in aegis-llm-guard/terraform cloudtrim-finops/terraform sentineliam-audit/terraform; do
+          for dir in aegis-llm-guard/terraform cloudtrim-finops/terraform sentineliam-audit/terraform ragprep/terraform auditsnap/terraform; do
             echo "Validating $dir"
             (cd "$dir" && terraform init -backend=false && terraform validate)
           done

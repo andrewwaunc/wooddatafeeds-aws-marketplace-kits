@@ -1,0 +1,225 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: RAGPrep - VPC-Local Document-to-Markdown, Semantic Chunker & PII Scrubber (ECS Fargate + ALB)
+
+Parameters:
+  ContainerImage:
+    Type: String
+    Default: "709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/ragprep:1.0.0"
+    Description: ECR URI for the RAGPrep container image (from AWS Marketplace ECR)
+  MarketplaceBillingModel:
+    Type: String
+    Default: contract_with_usage
+    AllowedValues: [contract_with_usage, usage]
+    Description: AWS Marketplace container billing integration mode
+  MarketplaceProductCode:
+    Type: String
+    Default: "wmqfwrfzn8unnxdk12gqyshj"
+    Description: AWS Marketplace Product Code
+  MarketplaceProductSku:
+    Type: String
+    Default: ""
+    Description: AWS Marketplace Product SKU (for License Manager CheckoutLicense)
+  MarketplaceKeyFingerprint:
+    Type: String
+    Default: ""
+    Description: AWS License Manager KeyFingerprint
+  MarketplaceMode:
+    Type: String
+    Default: enabled
+    AllowedValues: [enabled, dry_run, disabled]
+  AdminApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Secret X-Admin-Key for /v1/* and /dashboard endpoints
+  PiiMode:
+    Type: String
+    Default: redact
+    AllowedValues: [redact, tokenize, off]
+  S3BucketName:
+    Type: String
+    Default: ""
+    Description: Optional S3 bucket name for /v1/s3/process read/write scoping
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Target VPC ID where RAGPrep will run
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets for the Application Load Balancer and ECS tasks
+
+Conditions:
+  HasS3Bucket: !Not [!Equals [!Ref S3BucketName, ""]]
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${AWS::StackName}-ragprep"
+      RetentionInDays: 30
+
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RAGPrepMarketplaceAndS3Access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - aws-marketplace:RegisterUsage
+                  - aws-marketplace:MeterUsage
+                  - license-manager:CheckoutLicense
+                Resource: "*"
+              - !If
+                - HasS3Bucket
+                - Effect: Allow
+                  Action:
+                    - s3:GetObject
+                    - s3:PutObject
+                  Resource: !Sub "arn:aws:s3:::${S3BucketName}/*"
+                - !Ref AWS::NoValue
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP inbound to RAGPrep ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow traffic from ALB to RAGPrep ECS tasks
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: !Ref SubnetIds
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Port: 8080
+      Protocol: HTTP
+      TargetType: ip
+      VpcId: !Ref VpcId
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+      HealthyThresholdCount: 2
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "${AWS::StackName}-cluster"
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-task"
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !Ref TaskExecutionRole
+      TaskRoleArn: !Ref TaskRole
+      ContainerDefinitions:
+        - Name: ragprep
+          Image: !Ref ContainerImage
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8080
+          Environment:
+            - Name: RAGPREP_ADMIN_API_KEY
+              Value: !Ref AdminApiKey
+            - Name: RAGPREP_PII_MODE
+              Value: !Ref PiiMode
+            - Name: RAGPREP_AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: RAGPREP_MARKETPLACE_MODE
+              Value: !Ref MarketplaceMode
+            - Name: RAGPREP_MARKETPLACE_BILLING_MODEL
+              Value: !Ref MarketplaceBillingModel
+            - Name: RAGPREP_MARKETPLACE_PRODUCT_CODE
+              Value: !Ref MarketplaceProductCode
+            - Name: RAGPREP_MARKETPLACE_PRODUCT_SKU
+              Value: !Ref MarketplaceProductSku
+            - Name: RAGPREP_MARKETPLACE_KEY_FINGERPRINT
+              Value: !Ref MarketplaceKeyFingerprint
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ragprep
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: Listener
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref TaskSecurityGroup
+      LoadBalancers:
+        - ContainerName: ragprep
+          ContainerPort: 8080
+          TargetGroupArn: !Ref TargetGroup
+
+Outputs:
+  ServiceEndpoint:
+    Description: Base URL for RAGPrep API endpoints (/v1/parse, /v1/chunk, /v1/s3/process)
+    Value: !Sub "http://${LoadBalancer.DNSName}"
+  DashboardUrl:
+    Description: RAGPrep Workbench UI URL
+    Value: !Sub "http://${LoadBalancer.DNSName}/dashboard"

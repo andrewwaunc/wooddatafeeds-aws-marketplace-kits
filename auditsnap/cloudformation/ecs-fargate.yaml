@@ -1,0 +1,245 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: AuditSnap - VPC-Local SOC 2 & HIPAA AWS Audit Evidence Packager (ECS Fargate + ALB, Read-Only IAM)
+
+Parameters:
+  ContainerImage:
+    Type: String
+    Default: "709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/auditsnap:1.0.0"
+    Description: ECR URI for the AuditSnap container image (from AWS Marketplace ECR)
+  MarketplaceBillingModel:
+    Type: String
+    Default: contract_with_usage
+    AllowedValues: [contract_with_usage, usage]
+    Description: AWS Marketplace container billing integration mode
+  MarketplaceProductCode:
+    Type: String
+    Default: "pzpzv1eajdt9y6x8sar7ar5u"
+    Description: AWS Marketplace Product Code
+  MarketplaceProductSku:
+    Type: String
+    Default: ""
+    Description: AWS Marketplace Product SKU (for License Manager CheckoutLicense)
+  MarketplaceKeyFingerprint:
+    Type: String
+    Default: ""
+    Description: AWS License Manager KeyFingerprint
+  MarketplaceMode:
+    Type: String
+    Default: enabled
+    AllowedValues: [enabled, dry_run, disabled]
+  CollectMode:
+    Type: String
+    Default: aws
+    AllowedValues: [aws, demo]
+  AwsRegions:
+    Type: String
+    Default: us-east-1
+    Description: Comma-separated AWS regions to audit
+  AdminApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Secret X-Admin-Key for /api/* and /dashboard endpoints
+  SigningSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Optional HMAC-SHA256 signing secret for evidence manifests
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Target VPC ID where AuditSnap will run
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets for the Application Load Balancer and ECS tasks
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${AWS::StackName}-auditsnap"
+      RetentionInDays: 30
+
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AuditSnapReadOnlyEvidenceAndMarketplace
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:GetAccountPasswordPolicy
+                  - iam:GetAccountSummary
+                  - cloudtrail:DescribeTrails
+                  - cloudtrail:GetTrailStatus
+                  - kms:ListKeys
+                  - kms:DescribeKey
+                  - kms:GetKeyRotationStatus
+                  - s3:ListAllMyBuckets
+                  - s3:GetBucketPublicAccessBlock
+                  - s3:GetBucketEncryption
+                  - s3:GetBucketVersioning
+                  - rds:DescribeDBInstances
+                  - ec2:GetEbsEncryptionByDefault
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeFlowLogs
+                  - guardduty:ListDetectors
+                  - guardduty:GetDetector
+                  - ecr:DescribeRepositories
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - aws-marketplace:RegisterUsage
+                  - aws-marketplace:MeterUsage
+                  - license-manager:CheckoutLicense
+                Resource: "*"
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP inbound to AuditSnap ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow traffic from ALB to AuditSnap ECS tasks
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: !Ref SubnetIds
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Port: 8080
+      Protocol: HTTP
+      TargetType: ip
+      VpcId: !Ref VpcId
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+      HealthyThresholdCount: 2
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "${AWS::StackName}-cluster"
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-task"
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !Ref TaskExecutionRole
+      TaskRoleArn: !Ref TaskRole
+      ContainerDefinitions:
+        - Name: auditsnap
+          Image: !Ref ContainerImage
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8080
+          Environment:
+            - Name: AUDITSNAP_COLLECT_MODE
+              Value: !Ref CollectMode
+            - Name: AUDITSNAP_AWS_REGIONS
+              Value: !Ref AwsRegions
+            - Name: AUDITSNAP_ADMIN_API_KEY
+              Value: !Ref AdminApiKey
+            - Name: AUDITSNAP_SIGNING_SECRET
+              Value: !Ref SigningSecret
+            - Name: AUDITSNAP_AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: AUDITSNAP_MARKETPLACE_MODE
+              Value: !Ref MarketplaceMode
+            - Name: AUDITSNAP_MARKETPLACE_BILLING_MODEL
+              Value: !Ref MarketplaceBillingModel
+            - Name: AUDITSNAP_MARKETPLACE_PRODUCT_CODE
+              Value: !Ref MarketplaceProductCode
+            - Name: AUDITSNAP_MARKETPLACE_PRODUCT_SKU
+              Value: !Ref MarketplaceProductSku
+            - Name: AUDITSNAP_MARKETPLACE_KEY_FINGERPRINT
+              Value: !Ref MarketplaceKeyFingerprint
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: auditsnap
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: Listener
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref TaskSecurityGroup
+      LoadBalancers:
+        - ContainerName: auditsnap
+          ContainerPort: 8080
+          TargetGroupArn: !Ref TargetGroup
+
+Outputs:
+  ServiceEndpoint:
+    Description: Base URL for AuditSnap API endpoints (/api/collect, /api/bundles/{id}/zip)
+    Value: !Sub "http://${LoadBalancer.DNSName}"
+  DashboardUrl:
+    Description: AuditSnap Workbench Web URL
+    Value: !Sub "http://${LoadBalancer.DNSName}/dashboard"

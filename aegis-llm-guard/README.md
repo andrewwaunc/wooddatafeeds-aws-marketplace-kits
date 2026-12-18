@@ -60,3 +60,10 @@ Run the included Python example against your deployed endpoint:
 export AEGIS_BASE_URL="http://<alb-dns-name>"
 python3 examples/openai_sdk_example.py
 ```
+
+## Production Deployment & AWS FTR Documentation
+
+For Multi-AZ private VPC production deployments (internal ALB, TLS 1.3 via ACM, AWS Secrets Manager key generation/injection, CloudWatch Container Insights, operational alarms, and ECS deployment circuit breaker), use the hardened CloudFormation template and full operations guide:
+
+- **Production Multi-AZ Private VPC Template:** [`cloudformation/ecs-fargate-production.yaml`](cloudformation/ecs-fargate-production.yaml)
+- **Deployment, Security, Operations & Reliability Guide:** [`FTR_DEPLOYMENT_AND_OPERATIONS_GUIDE.md`](FTR_DEPLOYMENT_AND_OPERATIONS_GUIDE.md)

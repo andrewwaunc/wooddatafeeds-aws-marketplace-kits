@@ -1,6 +1,7 @@
 ---
 title: "Auditing 7 High-Yield AWS Cost Waste Patterns Inside Your VPC (With Zero Cross-Account IAM Roles)"
 published: false
+canonical_url: https://wooddatafeeds.com/guides/read-only-aws-finops-waste-scanner.html
 description: "Why granting external SaaS FinOps vendors cross-account IAM access isn't necessary to catch unattached EBS volumes, gp2 bloat, idle RDS, and stale snapshots."
 tags: aws, finops, devops, terraform
 ---

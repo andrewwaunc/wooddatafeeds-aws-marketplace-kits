@@ -1,6 +1,7 @@
 ---
 title: "Streaming CIS AWS IAM & S3 Security Posture Checks Into GitHub Code Scanning via SARIF 2.1.0"
 published: false
+canonical_url: https://wooddatafeeds.com/guides/cis-aws-iam-auditing-sarif-github.html
 description: "Run 9 read-only CIS AWS Foundations posture checks inside your VPC with SentinelIAM Audit and surface cloud security findings directly in GitHub's Security tab."
 tags: aws, security, devsecops, github
 ---

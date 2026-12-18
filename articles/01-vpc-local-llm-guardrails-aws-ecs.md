@@ -1,6 +1,7 @@
 ---
 title: "How to Deploy VPC-Local LLM Guardrails, PII Tokenization, and Spend Budgets on AWS ECS Fargate"
 published: false
+canonical_url: https://wooddatafeeds.com/guides/vpc-local-llm-guardrails-aws-ecs.html
 description: "Stop sending raw customer PII to third-party AI gateways. Run an OpenAI-compatible guardrails and budget proxy inside your own AWS VPC in front of Amazon Bedrock or OpenAI."
 tags: aws, ai, security, llm
 ---

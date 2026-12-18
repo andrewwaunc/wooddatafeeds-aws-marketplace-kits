@@ -1,6 +1,7 @@
 ---
 title: "wooddatafeeds-mcp: Give AI Agents Live SEC Form D, Lobbying, Clinical Trials, DMARC & Wappalyzer Lookups"
 published: false
+canonical_url: https://wooddatafeeds.com/guides/mcp-server-aws-marketplace-apis.html
 description: "An open-source MCP server (`uvx wooddatafeeds-mcp`) connecting Claude Desktop, Cursor, Antigravity, and VS Code to AWS Marketplace data APIs with 50-100 free calls/month."
 tags: mcp, ai, python, aws
 ---

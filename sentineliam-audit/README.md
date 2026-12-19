@@ -3,6 +3,7 @@
 Deploy **SentinelIAM Audit** inside your AWS VPC on Amazon ECS Fargate + Application Load Balancer to run continuous read-only CIS AWS Foundations security posture checks and stream SARIF 2.1.0 findings into GitHub Code Scanning.
 
 - **Product Page & Architecture:** https://sentineliam.wooddatafeeds.com/
+- **AWS Marketplace Listing:** https://aws.amazon.com/marketplace/pp/prodview-vccyw6vgc6ctc
 - **AWS Marketplace Product Code:** `ba7ezmxxtyea77rg3fvjpvflf`
 - **ECR Image URI:** `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/sentineliam-audit:1.0.0`
 - **Pricing:** `$0.25/hr` per ECS task via AWS Marketplace consolidated billing (EDP eligible)

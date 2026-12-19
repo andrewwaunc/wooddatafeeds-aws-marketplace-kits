@@ -3,13 +3,14 @@
 Deploy **AegisLLM Guard** inside your own AWS VPC on Amazon ECS Fargate + Application Load Balancer, and switch any OpenAI SDK, LangChain, or LiteLLM client with a single `base_url` change.
 
 - **Product Page & Architecture:** https://aegis.wooddatafeeds.com/
+- **AWS Marketplace Listing:** https://aws.amazon.com/marketplace/pp/prodview-l42fidcnyuhkg
 - **AWS Marketplace Product Code:** `9yy3dafvks5wzmkx871nnyb94`
 - **ECR Image URI:** `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/aegis-llm-guard:1.0.0`
 - **Pricing:** `$0.25/hr` per ECS task via AWS Marketplace consolidated billing (EDP eligible)
 
 ## Prerequisites
 
-1. Subscribe to **AegisLLM Guard** on AWS Marketplace (`https://aws.amazon.com/marketplace/search/results?searchTerms=AegisLLM+Guard`).
+1. Subscribe to **AegisLLM Guard** on AWS Marketplace (https://aws.amazon.com/marketplace/pp/prodview-l42fidcnyuhkg).
 2. Have an existing VPC ID (`vpc-...`) and at least two subnets (`subnet-...`) ready.
 
 ## Option A: Deploy with AWS CloudFormation

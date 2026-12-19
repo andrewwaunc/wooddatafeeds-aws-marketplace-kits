@@ -8,9 +8,9 @@ Every container runs strictly inside your own AWS account (Amazon ECS on AWS Far
 
 | Product | Purpose | Pricing (AWS Bill) | Product Code | ECR Image URI | Kit |
 |---|---|---|---|---|---|
-| **[AegisLLM Guard](https://aegis.wooddatafeeds.com/)** | OpenAI-compatible AI/LLM guardrails, 9 PII & secret detectors (tokenization/redaction), prompt-injection defense, and per-tenant USD budgets | `$0.25/hr` per ECS task | `9yy3dafvks5wzmkx871nnyb94` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/aegis-llm-guard:1.0.0` | [aegis-llm-guard/](./aegis-llm-guard/) |
-| **[CloudTrim FinOps](https://cloudtrim.wooddatafeeds.com/)** | Read-only AWS idle resource & cost optimizer across 7 waste evaluators with USD savings, CLI/Terraform fixes, and Slack/SNS alerts | `$0.20/hr` per ECS task | `dqvzg4crnxxcwguffdm0qu29z` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/cloudtrim-finops:1.0.0` | [cloudtrim-finops/](./cloudtrim-finops/) |
-| **[SentinelIAM Audit](https://sentineliam.wooddatafeeds.com/)** | Read-only CIS AWS Foundations security posture auditor (9 checks, 0-100 score, SARIF 2.1.0, CSV/JSON, Slack/SNS alerts) | `$0.25/hr` per ECS task | `ba7ezmxxtyea77rg3fvjpvflf` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/sentineliam-audit:1.0.0` | [sentineliam-audit/](./sentineliam-audit/) |
+| **[AegisLLM Guard](https://aegis.wooddatafeeds.com/)** ([AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-l42fidcnyuhkg)) | OpenAI-compatible AI/LLM guardrails, 9 PII & secret detectors (tokenization/redaction), prompt-injection defense, and per-tenant USD budgets | `$0.25/hr` per ECS task | `9yy3dafvks5wzmkx871nnyb94` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/aegis-llm-guard:1.0.0` | [aegis-llm-guard/](./aegis-llm-guard/) |
+| **[CloudTrim FinOps](https://cloudtrim.wooddatafeeds.com/)** ([AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-qa23ndjewf7tu)) | Read-only AWS idle resource & cost optimizer across 7 waste evaluators with USD savings, CLI/Terraform fixes, and Slack/SNS alerts | `$0.20/hr` per ECS task | `dqvzg4crnxxcwguffdm0qu29z` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/cloudtrim-finops:1.0.0` | [cloudtrim-finops/](./cloudtrim-finops/) |
+| **[SentinelIAM Audit](https://sentineliam.wooddatafeeds.com/)** ([AWS Marketplace](https://aws.amazon.com/marketplace/pp/prodview-vccyw6vgc6ctc)) | Read-only CIS AWS Foundations security posture auditor (9 checks, 0-100 score, SARIF 2.1.0, CSV/JSON, Slack/SNS alerts) | `$0.25/hr` per ECS task | `ba7ezmxxtyea77rg3fvjpvflf` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/sentineliam-audit:1.0.0` | [sentineliam-audit/](./sentineliam-audit/) |
 | **[RAGPrep](https://ragprep.wooddatafeeds.com/)** | VPC-local PDF/DOCX/XLSX/HTML document-to-Markdown parser, 9 PII detectors (`redact` / HMAC `tokenize`), and heading-aware SHA-256 chunker | `$199/mo` or `$1,490/yr` VPC contract | `wmqfwrfzn8unnxdk12gqyshj` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/ragprep:1.0.0` | [ragprep/](./ragprep/) |
 | **[AuditSnap](https://auditsnap.wooddatafeeds.com/)** | Strictly read-only SOC 2 & HIPAA AWS evidence collector exporting signed, SHA-256 verified auditor `.zip` bundles | `$249/mo` or `$1,790/yr` VPC contract | `pzpzv1eajdt9y6x8sar7ar5u` | `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/auditsnap:1.0.0` | [auditsnap/](./auditsnap/) |
 
@@ -33,10 +33,17 @@ Give AI agents (Claude Desktop, Cursor, Antigravity, VS Code) 11 live tools acro
 5. [VPC-Local PDF/DOCX Parsing & PII Tokenization for Amazon Bedrock RAG (With Zero SaaS Egress)](./articles/05-vpc-local-rag-pdf-pii-scrubbing-aws-ecs.md)
 6. [Collecting 10 Read-Only SOC 2 & HIPAA AWS Evidence Controls Into a Signed ZIP Bundle](./articles/06-automated-soc2-hipaa-aws-evidence-bundles-vpc.md)
 7. [How We Took Our CloudFront Site from 47 (F) to 96 (A+) Using a Response Headers Policy](./articles/07-cloudfront-security-headers-47-to-96-a-plus.md)
+8. [Automating TLS & HTTP Security Header Gates in GitHub Actions with SARIF](./articles/08-tls-security-headers-github-action-sarif.md)
+
+## Free Security Tools & GitHub Marketplace Action
+
+- **GitHub Action (`v1`):** [TLS & Security Headers Grader](https://github.com/marketplace/actions/tls-security-headers-grader) (`andrewwaunc/tls-security-headers-check-action@v1`)
+- **CloudFront Policy Generator:** https://wooddatafeeds.com/cloudfront-headers-generator.html
+- **AWS SOC 2 & HIPAA Evidence Checklist:** https://wooddatafeeds.com/aws-soc2-hipaa-checklist.html
 
 ## Quick Deployment Pattern
 
-1. Subscribe to the product on [AWS Marketplace](https://aws.amazon.com/marketplace/search/results?searchTerms=Wood+Data+Feeds) using your AWS account.
+1. Subscribe to the product on [Wood Data Feeds AWS Marketplace Seller Profile](https://aws.amazon.com/marketplace/seller-profile?id=seller-hqrgdkiteswec) using your AWS account (30-day free trials live on all 3 Pay-As-You-Go API listings).
 2. Deploy either `cloudformation/ecs-fargate.yaml` or `terraform/main.tf` inside the target product directory.
 3. Access `/health`, `/dashboard`, `/metrics`, and API endpoints from inside your VPC or allowed ALB CIDR.
 

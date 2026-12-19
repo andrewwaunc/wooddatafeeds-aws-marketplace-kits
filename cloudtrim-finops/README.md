@@ -3,6 +3,7 @@
 Deploy **CloudTrim FinOps** inside your AWS VPC on Amazon ECS Fargate + Application Load Balancer to run read-only AWS cost waste audits with zero cross-account SaaS IAM roles.
 
 - **Product Page & Architecture:** https://cloudtrim.wooddatafeeds.com/
+- **AWS Marketplace Listing:** https://aws.amazon.com/marketplace/pp/prodview-qa23ndjewf7tu
 - **AWS Marketplace Product Code:** `dqvzg4crnxxcwguffdm0qu29z`
 - **ECR Image URI:** `709825985650.dkr.ecr.us-east-1.amazonaws.com/wood-data-feeds/cloudtrim-finops:1.0.0`
 - **Pricing:** `$0.20/hr` per ECS task via AWS Marketplace consolidated billing (EDP eligible)
